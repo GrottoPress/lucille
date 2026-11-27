@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 - Add `Lucille::PolymorphicBelongsTo`
 - Add `Lucille::PolymorphicHasMany`
+- Add `Lucille::PolymorphicHasOne`
 
 ## [1.6.0] - 2026-09-23
 
