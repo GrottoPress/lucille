@@ -69,6 +69,7 @@
 
   - `Lucille::JSON`
   - `Lucille::PolymorphicBelongsTo`
+  - `Lucille::PolymorphicHasMany`
   - `Lucille::StatusColumns`
   - `Lucille::SuccessStatusColumns`
 
