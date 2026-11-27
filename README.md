@@ -68,6 +68,7 @@
 - #### Models (Data)
 
   - `Lucille::JSON`
+  - `Lucille::PolymorphicBelongsTo`
   - `Lucille::StatusColumns`
   - `Lucille::SuccessStatusColumns`
 
