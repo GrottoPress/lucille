@@ -287,6 +287,108 @@ module Lucille::PolymorphicHasOne
 
         self
       end
+
+      # Has-one joins add no `LIMIT` and no dedupe. At most one row per owner is
+      # guaranteed only by the documented unique index on
+      # `(kind_column, id_column)`; without it, joins can return duplicates.
+      def join_{{ name.id }} : self
+        inner_join_{{ name.id }}
+      end
+
+      def join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        inner_join_{{ name.id }}(where_{{ name.id }})
+      end
+
+      def inner_join_{{ name.id }} : self
+        join(
+          Lucille::Join::Polymorphic.new(
+            owner_table: table_name,
+            child_table: {{ model }}.table_name,
+            owner_primary_key: {{ class_type }}.primary_key_name || :id,
+            kind_column: {{ kind_column }},
+            id_column: {{ id_column }},
+            kind_value: __{{ name.id }}_join_kind_value,
+            join_type_name: "INNER",
+            owner_is_from: true,
+          )
+        )
+      end
+
+      def inner_join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        inner_join_{{ name.id }}.merge_query(where_{{ name.id }}.query)
+      end
+
+      def left_join_{{ name.id }} : self
+        join(
+          Lucille::Join::Polymorphic.new(
+            owner_table: table_name,
+            child_table: {{ model }}.table_name,
+            owner_primary_key: {{ class_type }}.primary_key_name || :id,
+            kind_column: {{ kind_column }},
+            id_column: {{ id_column }},
+            kind_value: __{{ name.id }}_join_kind_value,
+            join_type_name: "LEFT",
+            owner_is_from: true,
+          )
+        )
+      end
+
+      def left_join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        left_join_{{ name.id }}.merge_query(where_{{ name.id }}.query)
+      end
+
+      def right_join_{{ name.id }} : self
+        join(
+          Lucille::Join::Polymorphic.new(
+            owner_table: table_name,
+            child_table: {{ model }}.table_name,
+            owner_primary_key: {{ class_type }}.primary_key_name || :id,
+            kind_column: {{ kind_column }},
+            id_column: {{ id_column }},
+            kind_value: __{{ name.id }}_join_kind_value,
+            join_type_name: "RIGHT",
+            owner_is_from: true,
+          )
+        )
+      end
+
+      def right_join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        right_join_{{ name.id }}.merge_query(where_{{ name.id }}.query)
+      end
+
+      def full_join_{{ name.id }} : self
+        join(
+          Lucille::Join::Polymorphic.new(
+            owner_table: table_name,
+            child_table: {{ model }}.table_name,
+            owner_primary_key: {{ class_type }}.primary_key_name || :id,
+            kind_column: {{ kind_column }},
+            id_column: {{ id_column }},
+            kind_value: __{{ name.id }}_join_kind_value,
+            join_type_name: "FULL",
+            owner_is_from: true,
+          )
+        )
+      end
+
+      def full_join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        full_join_{{ name.id }}.merge_query(where_{{ name.id }}.query)
+      end
+
+      private def __{{ name.id }}_join_kind_value : String
+        {{ model }}::BaseQuery.new.{{ kind_column.id }}({{ kind_value }})
+          .query.wheres.last.as(Avram::Where::Equal).value.as(String)
+      end
     end
   end
 end

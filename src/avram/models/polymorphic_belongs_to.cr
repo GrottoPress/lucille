@@ -58,6 +58,17 @@
 # be a string column that the associated model's primary key adapter can
 # parse.
 #
+# Joins are generated on `BaseQuery` too: `join_post` (alias for
+# `inner_join_post`), `inner/left/right/full_join_post`, and `where_*`
+# overloads that take a `Post::BaseQuery`. Chain `.results` on the returned
+# query.
+#
+# The target primary key is cast to `::text` because the id column stores
+# `post.id.to_s`. The discriminator is part of `ON`, so outer joins retain
+# comments without a matching target. Joins are not deduplicated. Avram joins
+# each table at most once. See the README for the SQL shape and index
+# guidance.
+#
 # The model type must be a single type. Nilable declarations such as
 # `post : Post?` are rejected because the association is already nilable: it
 # depends on the discriminator value.
@@ -275,6 +286,108 @@ module Lucille::PolymorphicBelongsTo
         end
 
         self
+      end
+
+      # Joins the associated table. The current model is the child here, so the
+      # equality is written child-key first: `"comments"."kind_id" =
+      # "posts"."id"::text`, with the discriminator in the `ON` clause.
+      def join_{{ name.id }} : self
+        inner_join_{{ name.id }}
+      end
+
+      def join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        inner_join_{{ name.id }}(where_{{ name.id }})
+      end
+
+      def inner_join_{{ name.id }} : self
+        join(
+          Lucille::Join::Polymorphic.new(
+            owner_table: {{ model }}.table_name,
+            child_table: table_name,
+            owner_primary_key: {{ model }}.primary_key_name || :id,
+            kind_column: {{ kind_column }},
+            id_column: {{ id_column }},
+            kind_value: __{{ name.id }}_join_kind_value,
+            join_type_name: "INNER",
+            owner_is_from: false,
+          )
+        )
+      end
+
+      def inner_join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        inner_join_{{ name.id }}.merge_query(where_{{ name.id }}.query)
+      end
+
+      def left_join_{{ name.id }} : self
+        join(
+          Lucille::Join::Polymorphic.new(
+            owner_table: {{ model }}.table_name,
+            child_table: table_name,
+            owner_primary_key: {{ model }}.primary_key_name || :id,
+            kind_column: {{ kind_column }},
+            id_column: {{ id_column }},
+            kind_value: __{{ name.id }}_join_kind_value,
+            join_type_name: "LEFT",
+            owner_is_from: false,
+          )
+        )
+      end
+
+      def left_join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        left_join_{{ name.id }}.merge_query(where_{{ name.id }}.query)
+      end
+
+      def right_join_{{ name.id }} : self
+        join(
+          Lucille::Join::Polymorphic.new(
+            owner_table: {{ model }}.table_name,
+            child_table: table_name,
+            owner_primary_key: {{ model }}.primary_key_name || :id,
+            kind_column: {{ kind_column }},
+            id_column: {{ id_column }},
+            kind_value: __{{ name.id }}_join_kind_value,
+            join_type_name: "RIGHT",
+            owner_is_from: false,
+          )
+        )
+      end
+
+      def right_join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        right_join_{{ name.id }}.merge_query(where_{{ name.id }}.query)
+      end
+
+      def full_join_{{ name.id }} : self
+        join(
+          Lucille::Join::Polymorphic.new(
+            owner_table: {{ model }}.table_name,
+            child_table: table_name,
+            owner_primary_key: {{ model }}.primary_key_name || :id,
+            kind_column: {{ kind_column }},
+            id_column: {{ id_column }},
+            kind_value: __{{ name.id }}_join_kind_value,
+            join_type_name: "FULL",
+            owner_is_from: false,
+          )
+        )
+      end
+
+      def full_join_{{ name.id }}(
+        where_{{ name.id }} : {{ model }}::BaseQuery
+      ) : self
+        full_join_{{ name.id }}.merge_query(where_{{ name.id }}.query)
+      end
+
+      private def __{{ name.id }}_join_kind_value : String
+        {{ class_type }}::BaseQuery.new.{{ kind_column.id }}({{ kind_value }})
+          .query.wheres.last.as(Avram::Where::Equal).value.as(String)
       end
     end
   end

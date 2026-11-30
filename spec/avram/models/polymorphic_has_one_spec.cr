@@ -431,4 +431,182 @@ describe Lucille::PolymorphicHasOne do
     [comment1.id, comment2.id].should contain(post.comment.not_nil!.id)
     post.comment_count.should eq(2_i64)
   end
+
+  it "generates the exact inner join statement for the comment association" do
+    expected = <<-SQL
+      SELECT "posts"."id", "posts"."title" FROM posts \
+      INNER JOIN comments ON "posts"."id"::text = "comments"."kind_id" \
+      AND "comments"."kind" = 'Post'
+      SQL
+
+    Post::BaseQuery.new.join_comment.query.statement.should eq(expected)
+    Post::BaseQuery.new.inner_join_comment.query.statement.should eq(expected)
+  end
+
+  it "generates outer join clauses for the comment association" do
+    on_sql = <<-SQL
+      ON "posts"."id"::text = "comments"."kind_id" \
+      AND "comments"."kind" = 'Post'
+      SQL
+
+    Post::BaseQuery.new.left_join_comment.query.statement
+      .should contain("LEFT JOIN comments #{on_sql}")
+
+    Post::BaseQuery.new.right_join_comment.query.statement
+      .should contain("RIGHT JOIN comments #{on_sql}")
+
+    Post::BaseQuery.new.full_join_comment.query.statement
+      .should contain("FULL JOIN comments #{on_sql}")
+  end
+
+  it "merges a child query filter into the join" do
+    special_post = PostFactory.create
+    regular_post = PostFactory.create
+
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(special_post.id.to_s)
+      factory.body("Special")
+    end
+
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(regular_post.id.to_s)
+      factory.body("Regular")
+    end
+
+    where_comment = Comment::BaseQuery.new.body("Special")
+    query = Post::BaseQuery.new.join_comment(where_comment)
+
+    join_sql = <<-SQL
+      INNER JOIN comments ON "posts"."id"::text = "comments"."kind_id" \
+      AND "comments"."kind" = 'Post'
+      SQL
+
+    query.query.statement.should contain(join_sql)
+    query.query.statement.should contain("WHERE")
+    query.query.statement.should contain(%("comments"."body" = $1))
+
+    ids = [special_post.id, regular_post.id]
+
+    Post::BaseQuery.new.id.in(ids)
+      .join_comment(Comment::BaseQuery.new.body("Special"))
+      .results
+      .map(&.id)
+      .should(eq [special_post.id])
+  end
+
+  it "does not mutate the original query when joining" do
+    original = Post::BaseQuery.new
+    statement = original.query.statement
+
+    original.join_comment
+    original.left_join_comment
+
+    original.query.statement.should eq(statement)
+    original.query.statement.should_not contain("JOIN")
+  end
+
+  it "returns only owners with a matching child on inner joins" do
+    matching_post = PostFactory.create
+    empty_post = PostFactory.create
+    wrong_kind_post = PostFactory.create
+
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(matching_post.id.to_s)
+    end
+
+    # Same id as the owner, but the discriminator does not match.
+    CommentFactory.create do |factory|
+      factory.kind(:photo)
+      factory.kind_id(wrong_kind_post.id.to_s)
+    end
+
+    ids = [matching_post.id, empty_post.id, wrong_kind_post.id]
+
+    Post::BaseQuery.new.id.in(ids)
+      .join_comment.results
+      .map(&.id)
+      .should(eq [matching_post.id])
+
+    Post::BaseQuery.new.id.in(ids)
+      .inner_join_comment.results
+      .map(&.id)
+      .should(eq [matching_post.id])
+  end
+
+  it "retains owners without a child on left joins" do
+    matching_post = PostFactory.create
+    empty_post = PostFactory.create
+    wrong_kind_post = PostFactory.create
+
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(matching_post.id.to_s)
+    end
+
+    # Same id as the owner, but the discriminator does not match. The
+    # discriminator lives in `ON`, so a LEFT JOIN keeps the owner.
+    CommentFactory.create do |factory|
+      factory.kind(:photo)
+      factory.kind_id(wrong_kind_post.id.to_s)
+    end
+
+    ids = [matching_post.id, empty_post.id, wrong_kind_post.id]
+
+    result_ids = Post::BaseQuery.new.id.in(ids)
+      .left_join_comment.results
+      .map(&.id)
+
+    result_ids.size.should eq(3)
+    result_ids.should contain(matching_post.id)
+    result_ids.should contain(empty_post.id)
+    result_ids.should contain(wrong_kind_post.id)
+  end
+
+  it "returns only photos with matching reactions on joins" do
+    matching_photo = PhotoFactory.create
+    wrong_kind_photo = PhotoFactory.create
+    empty_photo = PhotoFactory.create
+
+    ReactionFactory.create do |factory|
+      factory.subject_type(:photo)
+      factory.subject_id(matching_photo.id.to_s)
+    end
+
+    # Same id as a photo, but the discriminator does not match.
+    ReactionFactory.create do |factory|
+      factory.subject_type(:post)
+      factory.subject_id(wrong_kind_photo.id.to_s)
+    end
+
+    join_sql = <<-SQL
+      INNER JOIN reactions ON "photos"."id"::text = \
+      "reactions"."subject_id" AND "reactions"."subject_type" = 'Photo'
+      SQL
+
+    Photo::BaseQuery.new.join_reaction.query.statement.should contain(join_sql)
+
+    ids = [matching_photo.id, wrong_kind_photo.id, empty_photo.id]
+
+    Photo::BaseQuery.new.id.in(ids)
+      .join_reaction.results
+      .map(&.id)
+      .should(eq [matching_photo.id])
+
+    Photo::BaseQuery.new.id.in(ids)
+      .inner_join_reaction.results
+      .map(&.id)
+      .should(eq [matching_photo.id])
+
+    left_ids = Photo::BaseQuery.new.id.in(ids)
+      .left_join_reaction.results
+      .map(&.id)
+
+    left_ids.size.should eq(3)
+    left_ids.should contain(matching_photo.id)
+    left_ids.should contain(wrong_kind_photo.id)
+    left_ids.should contain(empty_photo.id)
+  end
 end

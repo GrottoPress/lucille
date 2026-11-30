@@ -527,4 +527,226 @@ describe Lucille::PolymorphicHasMany do
     post = Post::BaseQuery.new.preload_comments.find(post.id)
     post.comments_preloaded?.should be_true
   end
+
+  it "generates the exact inner join statement for comments" do
+    expected = <<-SQL
+      SELECT "posts"."id", "posts"."title" FROM posts \
+      INNER JOIN comments ON "posts"."id"::text = "comments"."kind_id" \
+      AND "comments"."kind" = 'Post'
+      SQL
+
+    Post::BaseQuery.new.join_comments.query.statement.should eq(expected)
+  end
+
+  it "generates the left, right, and full join clauses for comments" do
+    on_sql = <<-SQL
+      ON "posts"."id"::text = "comments"."kind_id" \
+      AND "comments"."kind" = 'Post'
+      SQL
+
+    Post::BaseQuery.new.left_join_comments.query.statement
+      .should contain("LEFT JOIN comments #{on_sql}")
+
+    Post::BaseQuery.new.right_join_comments.query.statement
+      .should contain("RIGHT JOIN comments #{on_sql}")
+
+    Post::BaseQuery.new.full_join_comments.query.statement
+      .should contain("FULL JOIN comments #{on_sql}")
+  end
+
+  it "generates the join clause for custom discriminator and id columns" do
+    join_sql = <<-SQL
+      INNER JOIN reactions ON "photos"."id"::text = \
+      "reactions"."subject_id" AND "reactions"."subject_type" = 'Photo'
+      SQL
+
+    Photo::BaseQuery.new.join_reactions.query.statement.should contain(join_sql)
+  end
+
+  it "aliases join_comments to inner_join_comments" do
+    alias_sql = Post::BaseQuery.new.join_comments.query.statement
+    inner_sql = Post::BaseQuery.new.inner_join_comments.query.statement
+
+    alias_sql.should eq(inner_sql)
+  end
+
+  it "merges a child query filter into the join" do
+    where_comments = Comment::BaseQuery.new.body("Special")
+    query = Post::BaseQuery.new.join_comments(where_comments)
+
+    join_sql = <<-SQL
+      INNER JOIN comments ON "posts"."id"::text = "comments"."kind_id" \
+      AND "comments"."kind" = 'Post'
+      SQL
+
+    query.query.statement.should contain(join_sql)
+    query.query.statement.should contain("WHERE")
+    query.query.statement.should contain(%("comments"."body" = $1))
+  end
+
+  it "does not mutate the original query when joining" do
+    original = Post::BaseQuery.new
+    statement = original.query.statement
+
+    original.join_comments
+    original.left_join_comments
+
+    original.query.statement.should eq(statement)
+    original.query.statement.should_not contain("JOIN")
+  end
+
+  it "exposes where overloads for left, right, and full joins" do
+    left = Post::BaseQuery.new
+      .left_join_comments(Comment::BaseQuery.new.body("x"))
+    left.query.statement.should contain("LEFT JOIN comments ON")
+    left.query.statement.should contain("WHERE")
+
+    right = Post::BaseQuery.new
+      .right_join_comments(Comment::BaseQuery.new.body("x"))
+    right.query.statement.should contain("RIGHT JOIN comments ON")
+    right.query.statement.should contain("WHERE")
+
+    full = Post::BaseQuery.new
+      .full_join_comments(Comment::BaseQuery.new.body("x"))
+    full.query.statement.should contain("FULL JOIN comments ON")
+    full.query.statement.should contain("WHERE")
+  end
+
+  it "returns only owners with a matching child on inner joins" do
+    matching_post = PostFactory.create
+    empty_post = PostFactory.create
+    wrong_kind_post = PostFactory.create
+    nil_id_post = PostFactory.create
+
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(matching_post.id.to_s)
+    end
+
+    CommentFactory.create do |factory|
+      factory.kind(:photo)
+      factory.kind_id(wrong_kind_post.id.to_s)
+    end
+
+    # Omitting kind_id leaves the column NULL, which never matches a join key.
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+    end
+
+    ids = [matching_post.id, empty_post.id, wrong_kind_post.id, nil_id_post.id]
+
+    Post::BaseQuery.new.id.in(ids)
+      .join_comments.results
+      .map(&.id)
+      .should(eq [matching_post.id])
+
+    Post::BaseQuery.new.id.in(ids)
+      .inner_join_comments.results
+      .map(&.id)
+      .should(eq [matching_post.id])
+  end
+
+  it "retains owners without a child on left joins" do
+    matching_post = PostFactory.create
+    empty_post = PostFactory.create
+    wrong_kind_post = PostFactory.create
+
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(matching_post.id.to_s)
+    end
+
+    CommentFactory.create do |factory|
+      factory.kind(:photo)
+      factory.kind_id(wrong_kind_post.id.to_s)
+    end
+
+    # A second valid child proves the LEFT JOIN is applied: an unfiltered query
+    # (the discarded-join regression) returns the owner only once.
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(matching_post.id.to_s)
+    end
+
+    ids = [matching_post.id, empty_post.id, wrong_kind_post.id]
+
+    result_ids = Post::BaseQuery.new.id.in(ids)
+      .left_join_comments.results
+      .map(&.id)
+
+    result_ids.count(matching_post.id).should eq(2)
+    result_ids.should contain(empty_post.id)
+    result_ids.should contain(wrong_kind_post.id)
+  end
+
+  it "returns only photos with matching reactions on joins" do
+    matching_photo = PhotoFactory.create
+    wrong_kind_photo = PhotoFactory.create
+
+    ReactionFactory.create do |factory|
+      factory.subject_type(:photo)
+      factory.subject_id(matching_photo.id.to_s)
+    end
+
+    # A second matching reaction proves the LEFT JOIN survives the clone: an
+    # unfiltered query would return the photo only once.
+    ReactionFactory.create do |factory|
+      factory.subject_type(:photo)
+      factory.subject_id(matching_photo.id.to_s)
+    end
+
+    # Same id as a photo, but the discriminator does not match.
+    ReactionFactory.create do |factory|
+      factory.subject_type(:post)
+      factory.subject_id(wrong_kind_photo.id.to_s)
+    end
+
+    ids = [matching_photo.id, wrong_kind_photo.id]
+
+    Photo::BaseQuery.new.id.in(ids)
+      .join_reactions.results
+      .map(&.id)
+      .should(eq [matching_photo.id, matching_photo.id])
+
+    Photo::BaseQuery.new.id.in(ids)
+      .inner_join_reactions.results
+      .map(&.id)
+      .should(eq [matching_photo.id, matching_photo.id])
+
+    left_ids = Photo::BaseQuery.new.id.in(ids)
+      .left_join_reactions.results
+      .map(&.id)
+
+    left_ids.count(matching_photo.id).should eq(2)
+    left_ids.should contain(wrong_kind_photo.id)
+  end
+
+  it "returns duplicate owner rows for multiple children" do
+    post = PostFactory.create
+    single_post = PostFactory.create
+
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(post.id.to_s)
+    end
+
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(post.id.to_s)
+    end
+
+    CommentFactory.create do |factory|
+      factory.kind(:post)
+      factory.kind_id(single_post.id.to_s)
+    end
+
+    ids = [post.id, single_post.id]
+
+    result_ids = Post::BaseQuery.new.id.in(ids)
+      .join_comments.results
+      .map(&.id)
+
+    result_ids.count(post.id).should eq(2)
+    result_ids.count(single_post.id).should eq(1)
+  end
 end
