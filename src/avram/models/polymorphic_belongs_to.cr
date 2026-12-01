@@ -1,80 +1,39 @@
 # Defines `belongs_to`-style methods for one member of a polymorphic
-# discriminator/id pair.
-#
-# This is for models that store a shared discriminator and id column, rather
-# than one nullable foreign key per association (as `Avram::Polymorphic` does).
+# discriminator/id pair (a shared pair, not one nullable foreign key per
+# association).
 #
 # ```
 # class Comment < BaseModel
 #   include Lucille::Polymorphic
 #
-#   string_enum Kind do
-#     Post
-#     Photo
-#   end
-#
-#   table :comments do
-#     column kind : Comment::Kind
-#     column kind_id : String?
-#   end
-#
 #   polymorphic_columns :kind, :kind_id
-#
 #   polymorphic_belongs_to post : Post
-#   polymorphic_belongs_to photo : Photo
 # end
 # ```
 #
-# `polymorphic_belongs_to post : Post` generates:
+# Generates `post_id`; `post`, `post!`, and `post_preloaded?`; `post_query` and
+# `post_count`; `BaseQuery#post_id`; and `BaseQuery.preload_post`, plus join
+# helpers.
 #
-# - `post_id`
-# - `post`, `post!`, and `post_preloaded?`
-# - `post_query` and `post_count`
-# - `BaseQuery#post_id(value)` and `BaseQuery#post_id(values)`
-# - `BaseQuery.preload_post` and `BaseQuery#preload_post`
-#
-# This module only defines read and preload helpers. To write the
-# association, set the discriminator and id columns explicitly:
+# This module only reads and preloads. Writing is explicit:
 #
 # ```
 # operation.kind.value = Comment::Kind.new(:post)
 # operation.kind_id.value = post.id.to_s
 # ```
 #
-# The discriminator value defaults to the associated model type:
-# `Post` -> `:post`, and `Blog::Post` -> `:post`. Pass `kind:` explicitly
-# when the stored value differs from that default.
+# The discriminator defaults to the associated model name (`Post` -> `:post`,
+# `Blog::Post` -> `:post`); pass `kind:` to override. `kind_column` must be an
+# enum and `id_column` a string column that the target primary key adapter can
+# parse. Nilable declarations (`post : Post?`) are rejected because the
+# association is already nilable.
 #
-# The discriminator and id columns are declared once per model with
-# `polymorphic_columns`:
+# Joins: `join_post` (alias for `inner_join_post`),
+# `inner/left/right/full_join_post`, and overloads of each that take a
+# `Post::BaseQuery` to merge a where clause. The discriminator is part of `ON`,
+# the target key is cast to text, and joins are not deduplicated.
 #
-# ```
-# polymorphic_columns kind_column: :subject_type, id_column: :subject_id
-#
-# polymorphic_belongs_to subject : Post, kind: :post
-# ```
-#
-# `polymorphic_columns` is required and must appear before this macro. When it
-# is missing, the macro raises a compile-time error.
-#
-# `kind_column` must use an enum (`enum` or `string_enum`). `id_column` must
-# be a string column that the associated model's primary key adapter can
-# parse.
-#
-# Joins are generated on `BaseQuery` too: `join_post` (alias for
-# `inner_join_post`), `inner/left/right/full_join_post`, and `where_*`
-# overloads that take a `Post::BaseQuery`. Chain `.results` on the returned
-# query.
-#
-# The target primary key is cast to `::text` because the id column stores
-# `post.id.to_s`. The discriminator is part of `ON`, so outer joins retain
-# comments without a matching target. Joins are not deduplicated. Avram joins
-# each table at most once. See the README for the SQL shape and index
-# guidance.
-#
-# The model type must be a single type. Nilable declarations such as
-# `post : Post?` are rejected because the association is already nilable: it
-# depends on the discriminator value.
+# Uses the pair declared by `polymorphic_columns`; see `Lucille::Polymorphic`.
 module Lucille::PolymorphicBelongsTo
   macro polymorphic_belongs_to(type_declaration, *, kind = nil)
     {% name = type_declaration.var %}

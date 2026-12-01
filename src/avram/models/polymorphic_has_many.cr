@@ -1,100 +1,44 @@
 # Defines `has_many`-style methods for reading children that share a
 # polymorphic discriminator/id pair.
 #
-# This is for models that store a shared discriminator and id column, rather
-# than one nullable foreign key per association (as `Avram::Polymorphic` does).
-#
-# The pair is declared on the OWNER of the association and read from the
-# child model:
+# The pair is declared on the OWNER and read from the child:
 #
 # ```
 # class Post < BaseModel
 #   include Lucille::Polymorphic
 #
-#   table :posts do
-#     column title : String
-#   end
-#
 #   polymorphic_columns :kind, :kind_id
-#
 #   polymorphic_has_many comments : Comment
 # end
 #
-# class Comment < BaseModel
-#   include Lucille::Polymorphic
-#
-#   string_enum Kind do
-#     Post
-#     Photo
-#   end
-#
-#   table :comments do
-#     column kind : Comment::Kind
-#     column kind_id : String?
-#   end
-# end
+# # Comment stores `kind : Comment::Kind` and `kind_id : String?`.
 # ```
 #
-# `polymorphic_has_many comments : Comment` generates:
+# Generates `comments`, `comments!`, and `comments_preloaded?`;
+# `comments_query` and `comments_count`; `BaseQuery#preload_comments` and
+# `BaseQuery.preload_comments`, plus join helpers.
 #
-# - `comments`, `comments!`, and `comments_preloaded?`
-# - `comments_query` and `comments_count`
-# - `BaseQuery#preload_comments` and `BaseQuery.preload_comments`
+# Always returns an array. `comments` returns `Array(Comment)` and raises
+# `Avram::LazyLoadError` when not preloaded with lazy loading disabled; owners
+# without children get `[]`.
 #
-# The result is always an array. `comments` returns `Array(Comment)` and
-# raises `Avram::LazyLoadError` when the association is not preloaded and lazy
-# loading is disabled; it never returns `nil`. Owners without children return
-# an empty array.
+# The discriminator defaults to the OWNER class name, not the association or
+# child name (`Post` -> `:post`, `Blog::Post` -> `:post`); pass `kind:` to
+# override. `kind_column` must be an enum containing that value and
+# `id_column` a string-compatible column holding the child key as text.
 #
-# The discriminator value defaults to the OWNER class name, not to the
-# association name and not to the child class name: `Post` -> `:post`, and
-# `Blog::Post` -> `:post`. Pass it explicitly when it differs:
+# Reading only; the child operation writes both columns (see
+# `Lucille::PolymorphicBelongsTo`).
 #
-# ```
-# polymorphic_has_many blog_posts : Comment, kind: :post
-# ```
+# Joins: `join_comments` (alias for `inner_join_comments`),
+# `inner/left/right/full_join_comments`, and overloads of each that take a
+# `Comment::BaseQuery` to merge a where clause. The discriminator is part of
+# `ON`, the owner key is cast to text, and has-many joins are not deduplicated.
 #
-# The discriminator and id columns are declared once per model with
-# `polymorphic_columns`:
+# Union declarations (`comments : Comment?`) are rejected; the association is
+# already many-cardinality.
 #
-# ```
-# polymorphic_columns kind_column: :subject_type, id_column: :subject_id
-#
-# polymorphic_has_many reactions : Reaction
-# ```
-#
-# `polymorphic_columns` is required and must appear before this macro. When it
-# is missing, the macro raises a compile-time error. Every read, count, and
-# preload filters on BOTH columns.
-#
-# `kind_column` must use an enum (`enum` or `string_enum`) whose values include
-# the derived or declared owner discriminator. The discriminator is passed as a
-# symbol, and that only parses because the string enum adapter defines
-# `parse(Symbol)`. `id_column` must be a string-compatible column that holds the
-# child's primary key as text.
-#
-# This module only defines read and preload helpers; writing the association is
-# the child operation's job:
-#
-# ```
-# operation.kind.value = Comment::Kind.new(:post)
-# operation.kind_id.value = post.id.to_s
-# ```
-#
-# Joins are generated on `BaseQuery` too: `join_comments` (alias for
-# `inner_join_comments`), `inner/left/right/full_join_comments`, and
-# `where_*` overloads that take a `Comment::BaseQuery`. Chain `.results` on
-# the returned query.
-#
-# The owner primary key is cast to `::text` because the id column stores
-# `owner.id.to_s`. The discriminator is part of `ON`, so outer joins retain
-# owners without a matching child. Has-many joins return one row per child
-# and are not deduplicated. Avram joins each table at most once. See the
-# README for the SQL shape and index guidance.
-#
-# Union declarations such as `comments : Comment?` are rejected: the
-# association is already many-cardinality, and a union would corrupt the
-# generated API.
+# Uses the pair declared by `polymorphic_columns`; see `Lucille::Polymorphic`.
 module Lucille::PolymorphicHasMany
   macro polymorphic_has_many(type_declaration, *, kind = nil)
     {% name = type_declaration.var %}
