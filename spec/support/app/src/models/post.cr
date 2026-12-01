@@ -1,6 +1,5 @@
 class Post < BaseModel
-  include Lucille::PolymorphicHasMany
-  include Lucille::PolymorphicHasOne
+  include Lucille::Polymorphic
 
   skip_default_columns
 

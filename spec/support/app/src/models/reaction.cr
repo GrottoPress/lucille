@@ -1,5 +1,5 @@
 class Reaction < BaseModel
-  include Lucille::PolymorphicBelongsTo
+  include Lucille::Polymorphic
 
   string_enum SubjectType do
     Post
@@ -16,13 +16,8 @@ class Reaction < BaseModel
     column emoji : String
   end
 
-  polymorphic_belongs_to post : Post,
-    kind: :post,
-    kind_column: :subject_type,
-    id_column: :subject_id
+  polymorphic_columns kind_column: :subject_type, id_column: :subject_id
 
-  polymorphic_belongs_to photo : Photo,
-    kind: :photo,
-    kind_column: :subject_type,
-    id_column: :subject_id
+  polymorphic_belongs_to post : Post, kind: :post
+  polymorphic_belongs_to photo : Photo, kind: :photo
 end

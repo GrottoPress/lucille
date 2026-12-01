@@ -1,5 +1,5 @@
 class Comment < BaseModel
-  include Lucille::PolymorphicBelongsTo
+  include Lucille::Polymorphic
 
   string_enum Kind do
     Post

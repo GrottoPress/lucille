@@ -1,3 +1,5 @@
+require "./polymorphic_config"
+
 # Defines `has_one`-style methods for reading a single child that shares a
 # polymorphic discriminator/id pair.
 #
@@ -10,7 +12,7 @@
 #
 # ```
 # class Post < BaseModel
-#   include Lucille::PolymorphicHasOne
+#   include Lucille::Polymorphic
 #
 #   table :posts do
 #     column title : String
@@ -20,7 +22,7 @@
 # end
 #
 # class Comment < BaseModel
-#   include Lucille::PolymorphicBelongsTo
+#   include Lucille::Polymorphic
 #
 #   string_enum Kind do
 #     Post
@@ -57,16 +59,17 @@
 # polymorphic_has_one featured_comment : Comment, kind: :post
 # ```
 #
-# The column names are configurable:
+# The discriminator and id columns are declared once per model with
+# `polymorphic_columns`:
 #
 # ```
-# polymorphic_has_one reaction : Reaction,
-#   kind_column: :subject_type,
-#   id_column: :subject_id
+# polymorphic_columns kind_column: :subject_type, id_column: :subject_id
+#
+# polymorphic_has_one reaction : Reaction
 # ```
 #
-# `kind_column` defaults to `kind` and `id_column` defaults to `kind_id`.
-# Every read, count, and preload filters on BOTH columns.
+# When `polymorphic_columns` is not called, the columns default to `kind` and
+# `kind_id`. Every read, count, and preload filters on BOTH columns.
 #
 # `kind_column` must use an enum (`enum` or `string_enum`) whose values include
 # the derived or declared owner discriminator. The discriminator is passed as a
@@ -85,13 +88,9 @@
 # Union declarations such as `comment : Comment?` are rejected: the association
 # is already nilable, and a union would corrupt the generated API.
 module Lucille::PolymorphicHasOne
-  macro polymorphic_has_one(
-    type_declaration,
-    *,
-    kind = nil,
-    kind_column = :kind,
-    id_column = :kind_id,
-  )
+  include Lucille::Polymorphic::Config
+
+  macro polymorphic_has_one(type_declaration, *, kind = nil)
     {% name = type_declaration.var %}
 
     {% if type_declaration.type.is_a?(Union) %}
@@ -107,6 +106,9 @@ module Lucille::PolymorphicHasOne
          .split("::").last
          .id
          .symbolize %}
+
+    {% kind_column = @type.has_constant?(:LUCILLE_POLYMORPHIC_KIND_COLUMN) ? @type.constant(:LUCILLE_POLYMORPHIC_KIND_COLUMN) : :kind %}
+    {% id_column = @type.has_constant?(:LUCILLE_POLYMORPHIC_ID_COLUMN) ? @type.constant(:LUCILLE_POLYMORPHIC_ID_COLUMN) : :kind_id %}
 
     polymorphic_has_one_impl(
       {{ name }},

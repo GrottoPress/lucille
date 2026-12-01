@@ -1,6 +1,5 @@
 class Photo < BaseModel
-  include Lucille::PolymorphicHasMany
-  include Lucille::PolymorphicHasOne
+  include Lucille::Polymorphic
 
   skip_default_columns
 
@@ -10,11 +9,8 @@ class Photo < BaseModel
     column caption : String
   end
 
-  polymorphic_has_many reactions : Reaction,
-    kind_column: :subject_type,
-    id_column: :subject_id
+  polymorphic_columns :subject_type, :subject_id
 
-  polymorphic_has_one reaction : Reaction,
-    kind_column: :subject_type,
-    id_column: :subject_id
+  polymorphic_has_many reactions : Reaction
+  polymorphic_has_one reaction : Reaction
 end

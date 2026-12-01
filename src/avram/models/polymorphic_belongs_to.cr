@@ -1,3 +1,5 @@
+require "./polymorphic_config"
+
 # Defines `belongs_to`-style methods for one member of a polymorphic
 # discriminator/id pair.
 #
@@ -6,7 +8,7 @@
 #
 # ```
 # class Comment < BaseModel
-#   include Lucille::PolymorphicBelongsTo
+#   include Lucille::Polymorphic
 #
 #   string_enum Kind do
 #     Post
@@ -43,16 +45,17 @@
 # `Post` -> `:post`, and `Blog::Post` -> `:post`. Pass `kind:` explicitly
 # when the stored value differs from that default.
 #
-# The column names are configurable:
+# The discriminator and id columns are declared once per model with
+# `polymorphic_columns`:
 #
 # ```
-# polymorphic_belongs_to subject : Post,
-#   kind: :post,
-#   kind_column: :subject_type,
-#   id_column: :subject_id
+# polymorphic_columns kind_column: :subject_type, id_column: :subject_id
+#
+# polymorphic_belongs_to subject : Post, kind: :post
 # ```
 #
-# `kind_column` defaults to `kind` and `id_column` defaults to `kind_id`.
+# When `polymorphic_columns` is not called, the columns default to `kind` and
+# `kind_id`.
 #
 # `kind_column` must use an enum (`enum` or `string_enum`). `id_column` must
 # be a string column that the associated model's primary key adapter can
@@ -73,13 +76,9 @@
 # `post : Post?` are rejected because the association is already nilable: it
 # depends on the discriminator value.
 module Lucille::PolymorphicBelongsTo
-  macro polymorphic_belongs_to(
-    type_declaration,
-    *,
-    kind = nil,
-    kind_column = :kind,
-    id_column = :kind_id,
-  )
+  include Lucille::Polymorphic::Config
+
+  macro polymorphic_belongs_to(type_declaration, *, kind = nil)
     {% name = type_declaration.var %}
 
     {% if type_declaration.type.is_a?(Union) %}
@@ -97,6 +96,9 @@ module Lucille::PolymorphicBelongsTo
          .symbolize %}
 
     {% predicate = "#{kind_value.id}?".id %}
+
+    {% kind_column = @type.has_constant?(:LUCILLE_POLYMORPHIC_KIND_COLUMN) ? @type.constant(:LUCILLE_POLYMORPHIC_KIND_COLUMN) : :kind %}
+    {% id_column = @type.has_constant?(:LUCILLE_POLYMORPHIC_ID_COLUMN) ? @type.constant(:LUCILLE_POLYMORPHIC_ID_COLUMN) : :kind_id %}
 
     polymorphic_belongs_to_impl(
       {{ name }},
