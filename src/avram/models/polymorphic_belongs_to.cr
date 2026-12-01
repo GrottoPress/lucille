@@ -1,5 +1,3 @@
-require "./polymorphic_config"
-
 # Defines `belongs_to`-style methods for one member of a polymorphic
 # discriminator/id pair.
 #
@@ -19,6 +17,8 @@ require "./polymorphic_config"
 #     column kind : Comment::Kind
 #     column kind_id : String?
 #   end
+#
+#   polymorphic_columns :kind, :kind_id
 #
 #   polymorphic_belongs_to post : Post
 #   polymorphic_belongs_to photo : Photo
@@ -54,8 +54,8 @@ require "./polymorphic_config"
 # polymorphic_belongs_to subject : Post, kind: :post
 # ```
 #
-# When `polymorphic_columns` is not called, the columns default to `kind` and
-# `kind_id`.
+# `polymorphic_columns` is required and must appear before this macro. When it
+# is missing, the macro raises a compile-time error.
 #
 # `kind_column` must use an enum (`enum` or `string_enum`). `id_column` must
 # be a string column that the associated model's primary key adapter can
@@ -76,8 +76,6 @@ require "./polymorphic_config"
 # `post : Post?` are rejected because the association is already nilable: it
 # depends on the discriminator value.
 module Lucille::PolymorphicBelongsTo
-  include Lucille::Polymorphic::Config
-
   macro polymorphic_belongs_to(type_declaration, *, kind = nil)
     {% name = type_declaration.var %}
 
@@ -97,8 +95,14 @@ module Lucille::PolymorphicBelongsTo
 
     {% predicate = "#{kind_value.id}?".id %}
 
-    {% kind_column = @type.has_constant?(:LUCILLE_POLYMORPHIC_KIND_COLUMN) ? @type.constant(:LUCILLE_POLYMORPHIC_KIND_COLUMN) : :kind %}
-    {% id_column = @type.has_constant?(:LUCILLE_POLYMORPHIC_ID_COLUMN) ? @type.constant(:LUCILLE_POLYMORPHIC_ID_COLUMN) : :kind_id %}
+    {% unless @type.has_constant?(:LUCILLE_POLYMORPHIC_KIND_COLUMN) &&
+      @type.has_constant?(:LUCILLE_POLYMORPHIC_ID_COLUMN) %}
+
+      {% raise "Call `polymorphic_columns` before `polymorphic_belongs_to`." %}
+    {% end %}
+
+    {% kind_column = @type.constant(:LUCILLE_POLYMORPHIC_KIND_COLUMN) %}
+    {% id_column = @type.constant(:LUCILLE_POLYMORPHIC_ID_COLUMN) %}
 
     polymorphic_belongs_to_impl(
       {{ name }},

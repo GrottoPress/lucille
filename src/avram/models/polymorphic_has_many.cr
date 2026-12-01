@@ -1,5 +1,3 @@
-require "./polymorphic_config"
-
 # Defines `has_many`-style methods for reading children that share a
 # polymorphic discriminator/id pair.
 #
@@ -16,6 +14,8 @@ require "./polymorphic_config"
 #   table :posts do
 #     column title : String
 #   end
+#
+#   polymorphic_columns :kind, :kind_id
 #
 #   polymorphic_has_many comments : Comment
 # end
@@ -63,8 +63,9 @@ require "./polymorphic_config"
 # polymorphic_has_many reactions : Reaction
 # ```
 #
-# When `polymorphic_columns` is not called, the columns default to `kind` and
-# `kind_id`. Every read, count, and preload filters on BOTH columns.
+# `polymorphic_columns` is required and must appear before this macro. When it
+# is missing, the macro raises a compile-time error. Every read, count, and
+# preload filters on BOTH columns.
 #
 # `kind_column` must use an enum (`enum` or `string_enum`) whose values include
 # the derived or declared owner discriminator. The discriminator is passed as a
@@ -95,8 +96,6 @@ require "./polymorphic_config"
 # association is already many-cardinality, and a union would corrupt the
 # generated API.
 module Lucille::PolymorphicHasMany
-  include Lucille::Polymorphic::Config
-
   macro polymorphic_has_many(type_declaration, *, kind = nil)
     {% name = type_declaration.var %}
 
@@ -114,8 +113,14 @@ module Lucille::PolymorphicHasMany
       .id
       .symbolize %}
 
-    {% kind_column = @type.has_constant?(:LUCILLE_POLYMORPHIC_KIND_COLUMN) ? @type.constant(:LUCILLE_POLYMORPHIC_KIND_COLUMN) : :kind %}
-    {% id_column = @type.has_constant?(:LUCILLE_POLYMORPHIC_ID_COLUMN) ? @type.constant(:LUCILLE_POLYMORPHIC_ID_COLUMN) : :kind_id %}
+    {% unless @type.has_constant?(:LUCILLE_POLYMORPHIC_KIND_COLUMN) &&
+      @type.has_constant?(:LUCILLE_POLYMORPHIC_ID_COLUMN) %}
+
+      {% raise "Call `polymorphic_columns` before `polymorphic_has_many`." %}
+    {% end %}
+
+    {% kind_column = @type.constant(:LUCILLE_POLYMORPHIC_KIND_COLUMN) %}
+    {% id_column = @type.constant(:LUCILLE_POLYMORPHIC_ID_COLUMN) %}
 
     polymorphic_has_many_impl(
       {{ name }},
