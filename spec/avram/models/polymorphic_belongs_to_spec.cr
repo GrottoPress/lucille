@@ -175,7 +175,7 @@ describe Lucille::PolymorphicBelongsTo do
       factory.kind_id(post.id.to_s)
     end
 
-    photo_comment = CommentFactory.create do |factory|
+     CommentFactory.create do |factory|
       factory.kind(:photo)
       factory.kind_id(post.id.to_s)
     end
@@ -259,7 +259,7 @@ describe Lucille::PolymorphicBelongsTo do
     end
 
     comment = Comment::BaseQuery.new
-      .preload_post { |query| query.id(post.id) }
+      .preload_post(&.id post.id)
       .find(comment.id)
 
     comment.post.should eq(post)
