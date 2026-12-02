@@ -1,17 +1,18 @@
 # Defines `has_many`-style methods for reading children that share a
 # polymorphic discriminator/id pair.
 #
-# The pair is declared on the OWNER and read from the child:
+# The pair is declared on the CHILD (the `polymorphic_belongs_to` side) and
+# deduced by this macro:
 #
 # ```
 # class Post < BaseModel
 #   include Lucille::Polymorphic
 #
-#   polymorphic_columns :kind, :kind_id
 #   polymorphic_has_many comments : Comment
 # end
 #
-# # Comment stores `kind : Comment::Kind` and `kind_id : String?`.
+# # Comment stores `kind : Comment::Kind` and `kind_id : String?` and declares
+# # `polymorphic_columns :kind, :kind_id`.
 # ```
 #
 # Generates `comments`, `comments!`, and `comments_preloaded?`;
@@ -38,7 +39,8 @@
 # Union declarations (`comments : Comment?`) are rejected; the association is
 # already many-cardinality.
 #
-# Uses the pair declared by `polymorphic_columns`; see `Lucille::Polymorphic`.
+# Deduces the pair from the child's `polymorphic_columns`; see
+# `Lucille::Polymorphic`.
 module Lucille::PolymorphicHasMany
   macro polymorphic_has_many(type_declaration, *, kind = nil)
     {% name = type_declaration.var %}
@@ -51,20 +53,33 @@ module Lucille::PolymorphicHasMany
 
     {% model = type_declaration.type %}
 
-    {% kind_value = kind || @type.name
-      .underscore
-      .split("::").last
-      .id
-      .symbolize %}
+    macro finished
+      polymorphic_has_many_from_columns(
+        {{ name }},
+        {{ model }},
+        {{ kind }}
+      )
+    end
+  end
 
-    {% unless @type.has_constant?(:LUCILLE_POLYMORPHIC_KIND_COLUMN) &&
-      @type.has_constant?(:LUCILLE_POLYMORPHIC_ID_COLUMN) %}
+  private macro polymorphic_has_many_from_columns(name, model, kind)
+    {% model = model.resolve %}
 
-      {% raise "Call `polymorphic_columns` before `polymorphic_has_many`." %}
+    {% unless model.has_constant?(:LUCILLE_POLYMORPHIC_KIND_COLUMN) &&
+      model.has_constant?(:LUCILLE_POLYMORPHIC_ID_COLUMN) %}
+
+      {% raise "Call `polymorphic_columns` on #{model} before using \
+        `polymorphic_has_many` on #{@type}." %}
     {% end %}
 
-    {% kind_column = @type.constant(:LUCILLE_POLYMORPHIC_KIND_COLUMN) %}
-    {% id_column = @type.constant(:LUCILLE_POLYMORPHIC_ID_COLUMN) %}
+    {% kind_column = model.constant(:LUCILLE_POLYMORPHIC_KIND_COLUMN) %}
+    {% id_column = model.constant(:LUCILLE_POLYMORPHIC_ID_COLUMN) %}
+
+    {% if kind.is_a?(NilLiteral) %}
+      {% kind_value = @type.name.underscore.split("::").last.id.symbolize %}
+    {% else %}
+      {% kind_value = kind %}
+    {% end %}
 
     polymorphic_has_many_impl(
       {{ name }},

@@ -15,10 +15,22 @@ require "./polymorphic_has_one"
 # end
 # ```
 #
-# `polymorphic_columns` declares the discriminator/id pair once per model. It is
-# required, must appear before the association macros (which raise at compile
-# time otherwise), and must be repeated in each model; a base-class declaration
-# is not inherited. Arguments may be positional or named.
+# `polymorphic_columns` declares the discriminator/id pair on the model that
+# stores those columns. It must appear before that model's
+# `polymorphic_belongs_to` associations, and it is not inherited from a base
+# class.
+#
+# The reverse associations deduce the pair from the target model, so an owner
+# does not repeat it:
+#
+# ```
+# class Post < BaseModel
+#   include Lucille::Polymorphic
+#
+#   polymorphic_has_many comments : Comment
+#   polymorphic_has_one comment : Comment
+# end
+# ```
 #
 # The individual `Polymorphic*` modules are internal; include this module.
 module Lucille::Polymorphic

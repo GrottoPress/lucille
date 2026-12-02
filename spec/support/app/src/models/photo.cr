@@ -9,8 +9,6 @@ class Photo < BaseModel
     column caption : String
   end
 
-  polymorphic_columns :subject_type, :subject_id
-
   polymorphic_has_many reactions : Reaction
   polymorphic_has_one reaction : Reaction
 end

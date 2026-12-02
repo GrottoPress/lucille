@@ -9,8 +9,6 @@ class Post < BaseModel
     column title : String
   end
 
-  polymorphic_columns :kind, :kind_id
-
   polymorphic_has_many comments : Comment
   polymorphic_has_one comment : Comment
 end
