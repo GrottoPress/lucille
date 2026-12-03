@@ -135,13 +135,13 @@ module Lucille::PolymorphicBelongsTo
 
     class BaseQuery
       # Filters by this association's id and discriminator.
-      def {{ name.id }}_id(value : {{ model }}::PrimaryKeyType) : self
+      def {{ name.id }}_id(value : {{ model }}::PrimaryKeyType | String) : self
         {{ kind_column.id }}({{ kind_value }}).{{ id_column.id }}(value.to_s)
       end
 
       # Filters by this association's ids and discriminator.
       def {{ name.id }}_id(
-        values : Enumerable({{ model }}::PrimaryKeyType)
+        values : Enumerable({{ model }}::PrimaryKeyType | String)
       ) : self
         {{ kind_column.id }}({{ kind_value }})
           .{{ id_column.id }}.in(values.map(&.to_s))

@@ -183,6 +183,16 @@ describe Lucille::PolymorphicBelongsTo do
     Comment::BaseQuery.new.post_id(post.id).results.should eq([post_comment])
     Comment::BaseQuery.new.photo_id(photo.id).results.should be_empty
     Comment::BaseQuery.new.post_id([post.id]).results.should eq([post_comment])
+
+    Comment::BaseQuery.new
+      .post_id(post.id.to_s)
+      .results
+      .should(eq [post_comment])
+
+    Comment::BaseQuery.new
+      .post_id([post.id.to_s])
+      .results
+      .should(eq [post_comment])
   end
 
   it "exposes the preloaded state" do
